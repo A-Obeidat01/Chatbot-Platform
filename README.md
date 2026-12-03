@@ -1,99 +1,95 @@
-# منصة المحادثة | Chatbot Platform
+# DIGIXAI Chatbot Platform
 
-مشروع Python بيجمع ثلاثة بوتات في واجهة Gradio عربية. كل بوت إله تبويب مستقل وبيتصل بمسار خاص فيه على FastAPI.
+Four Arabic-first assistants share a Gradio interface and a FastAPI backend. Education and finance follow explicit Python rules. General chat and company Q&A use local models served by Ollama.
 
-| البوت | شو بعمل؟ | مسار الـAPI |
-|---|---|---|
-| مدرّب الضرب | بدرّب الطالب على جدول ٥ أو ٦ بالترتيب من ١ إلى ١٢، وبعطيه تلميح عند الخطأ ونتيجة بنهاية الجولة. | `POST /education/chat` |
-| مساعد الميزانية | بحسب المصاريف والفائض أو العجز الشهري، وبخلّي المستخدم يجرّب تعديل مصروف حتى يشوف أثره على هدف الادخار. | `POST /finance/chat` |
-| الشات العادي | بجاوب بلغة المستخدم باستخدام موديل `qwen3:4b` عبر Ollama، وبستخدم الرسائل السابقة لفهم سياق المحادثة. | `POST /chat` |
+| Assistant | What it does | Endpoint | Conversation input |
+|---|---|---|---|
+| Multiplication tutor | Practices the 5 or 6 times table in order from 1 to 12, offers hints and scores first attempts. | `POST /education/chat` | Return the previous `state` with the next message. |
+| Budget assistant | Calculates income, spending, surplus or deficit. Tests a savings goal and recalculates it after an expense change. | `POST /finance/chat` | Return the previous `state`. |
+| General chat | Answers in the user's language with Qwen. | `POST /chat` | Return the previous `history`. |
+| Ask DIGIXAI | Answers company questions using retrieved passages and cites their document and page. | `POST /rag/chat` | Each question is independent. Include the course or service name in follow-ups. |
 
-بوت التعليم وبوت الميزانية مبنيّين على قواعد مكتوبة ببايثون. الشات العادي هو اللي بحتاج Ollama. بوت الـRAG للسؤال عن المستندات مخطّط للمرحلة القادمة.
+The interface handles the conversation data for each tab. Enter or **إرسال** sends a message. **محادثة جديدة** resets the active tab.
 
-## هيكل المشروع
+## Windows setup
 
-```text
-chatbot-platform/
-├── app/
-│   ├── main.py
-│   ├── api/
-│   │   ├── router.py
-│   │   └── routes/
-│   │       ├── education.py
-│   │       ├── finance.py
-│   │       └── chat.py
-│   └── services/
-│       ├── education_service.py
-│       ├── finance_service.py
-│       └── llm_service.py
-├── demo/
-│   └── gradio_app.py
-├── requirements.txt
-└── README.md
-```
-
-## التجهيز على Windows
-
-افتح PowerShell داخل فولدر `chatbot-platform`. عند أول تشغيل، أنشئ البيئة الافتراضية:
+Open PowerShell in the project root (the directory containing `requirements.txt`). Install Python and [Ollama for Windows](https://ollama.com/download/windows). This project was developed with Python 3.13.
 
 ```powershell
 py -m venv .venv
-```
-
-فعّل البيئة وثبّت المكتبات:
-
-```powershell
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-```
-
-لتشغيل الشات العادي، ثبّت [Ollama لويندوز](https://ollama.com/download/windows)، وشغّل التطبيق، ثم نزّل الموديل مرة واحدة:
-
-```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ollama pull qwen3:4b
+ollama pull bge-m3
 ```
 
-## تشغيل المشروع
+Keep the company knowledge file at `data/documents/DIGIXAI_Knowledge_AR.md`. The RAG evaluation questions belong outside that folder.
 
-**التيرمنال الأول — FastAPI**
+## Run with a double-click
 
-من فولدر المشروع والبيئة مفعّلة:
+Double-click **start_chatbots.bat** in the project root. It uses the project's virtual environment, checks the two installed models, starts Ollama if needed, starts or reuses the API, and opens Gradio in your default browser. The launcher checks the API routes before opening the UI. Keep the server windows open while using the app. To stop a server you started, press Ctrl+C in its window.
+
+- Interface: [localhost:7860](http://127.0.0.1:7860)
+- Interactive API documentation: [localhost:8000/docs](http://127.0.0.1:8000/docs)
+- Ollama service: `http://127.0.0.1:11434`
+
+### Manual development mode
+
+Run these commands in separate terminals from the project root:
 
 ```powershell
-python -m uvicorn app.main:app --reload
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
 ```
-
-**التيرمنال الثاني — واجهة Gradio**
-
-افتح PowerShell ثاني بنفس الفولدر:
 
 ```powershell
-.\.venv\Scripts\Activate.ps1
-python demo/gradio_app.py
+.\.venv\Scripts\python.exe demo\gradio_app.py
 ```
 
-خلّي التيرمنالين مفتوحين وافتح رابط Gradio اللي بظهر في التيرمنال الثاني.
+Open the interface URL above. With manual startup, the rule-based assistants can also be used while Ollama is offline.
 
-- واجهة المحادثة عادةً على [127.0.0.1:7860](http://127.0.0.1:7860).
-- صفحة تجربة الـAPI على [127.0.0.1:8000/docs](http://127.0.0.1:8000/docs).
+## How company Q&A works
 
-## تجربة البوتات
+1. `rag_service.py` reads the Arabic knowledge file and splits it at headings such as `## DX-034`. Each passage retains its ID, title, text and source.
+2. `rag_retrieval_service.py` sends titles and passage text to `bge-m3`. It caches their embeddings in the running Python process, embeds the question and ranks the passages. The top three go to the answering service.
+3. `rag_qa_service.py` asks `qwen3:4b` for a structured answer using those passages. Python appends the source references. When information is missing, it adds the configured contact number, `07777777777`. For a partial answer it can display both the supported facts and the contact message.
 
-- **التعليم:** اختار `5`، وجاوب `4` على سؤال `5 × 1` حتى تشوف التلميح. بعدها جاوب `5` حتى ينتقل البوت إلى `5 × 2`.
-- **الميزانية:** جرّب دخل `600` ومصاريف `200، 150، 70، 80، 30` بالترتيب. الفائض بيطلع `70` دينار. إذا هدفك `600` خلال `6` أشهر، جرّب تخفّض الطلعات من `80` إلى `50` حتى يصير الفائض `100` دينار بالشهر.
-- **الشات العادي:** اكتب «اسمي عبدالرحمن»، وبعدها اسأل «شو اسمي؟» بنفس التبويب لتجربة سياق المحادثة.
+The supplied knowledge base contains 43 passages. Restart the API after editing the Markdown file to refresh the in-memory index. The first search can take longer while Ollama loads the models and embeds the passages.
 
-كل تبويب بيحتفظ بمحادثته خلال الجلسة. زر **محادثة جديدة** ببدأ من جديد داخل التبويب الحالي.
+### Try it in Swagger
 
-## تجربة الشات من Swagger
-
-افتح `POST /chat` واضغط **Try it out**، واستبدل محتوى `Request body` بهذا الطلب:
+Open `POST /rag/chat`, select **Try it out**, and send:
 
 ```json
-{
-  "message": "شو يعني API؟ جاوبني بجملة واحدة.",
-  "history": []
-}
+{"message": "كم مدة دورة Power BI وهل فيها مشروع عملي؟"}
 ```
 
-الرد بيحتوي على `reply` و`history`. لتكملة المحادثة من Swagger، ابعت `history` اللي رجعت من آخر رد مع رسالتك الجديدة. في مساري التعليم والميزانية، ابعت `state` بدل `history`. واجهة Gradio بتعمل هالخطوة تلقائيًا.
+Look for **15 training hours**, **an applied project**, and passage **DX-034** from **DIGIXAI COMPANY.pdf, pages 7 and 8**. Then ask **How much does the Power BI course cost?** The documents do not list a price. The expected reply is an English availability notice with the contact number. The endpoint returns a JSON object with a `reply` string.
+
+To diagnose a result, run the stages independently:
+
+```powershell
+.\.venv\Scripts\python.exe -m app.services.rag_service
+.\.venv\Scripts\python.exe -m app.services.rag_retrieval_service
+.\.venv\Scripts\python.exe -m app.services.rag_qa_service
+```
+
+## Project layout
+
+```text
+app/
+  main.py
+  api/router.py
+  api/routes/          education.py, finance.py, chat.py, rag.py
+  services/            education_service.py, finance_service.py, llm_service.py
+                       rag_service.py, rag_retrieval_service.py, rag_qa_service.py
+data/documents/        DIGIXAI_Knowledge_AR.md
+demo/                  gradio_app.py
+requirements.txt
+start_chatbots.bat
+README.md
+```
+
+## Troubleshooting
+
+- **Missing model**: run the pull command printed by the launcher. Check installed models with `ollama list`.
+- **RAG route missing**: open Swagger and check that `/rag/chat` is registered in `app/api/router.py`.
+- **Port already occupied**: check the API or UI console. If an older instance of this project is running, stop it and relaunch to load the updated files.
