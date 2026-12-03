@@ -1,4 +1,4 @@
-# DIGIXAI Chatbot Platform
+# OBEIDAT Chatbot Platform
 
 A Python project with four assistants in one Arabic-first Gradio interface. Each tab calls a dedicated FastAPI endpoint. The multiplication tutor and budget assistant use Python rules. General Chat and Ask DIGIXAI use local models served by Ollama.
 
